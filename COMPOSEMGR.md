@@ -496,6 +496,18 @@ Before every commit:
 6. Write `.git/COMMIT_MESS`, re-read it against the diff, then
    `gitcommit --dir {abs_path} all`
 
+## Project Memory (.claude/memory/)
+
+Durable, repo-specific knowledge discovered during work on this compose repo — a
+platform quirk, a port-collision history, a decision on why something deviates from
+the generated default — belongs in `.claude/memory/`, not only in a commit message or
+chat. Committed to the repo, not gitignored. One markdown file per topic, YAML
+frontmatter (`name`, `description`, `type: project`), indexed by
+`.claude/memory/MEMORY.md`, read on demand. Same credential-masking rule as everywhere
+else — never store secrets. `~/.claude/**` (global) stays read-only, deployed only via
+`claudemgr/config`'s `install.sh`; `.claude/memory/` here is read/write in this repo
+directly.
+
 # PART 8 — Examples (from real repos)
 
 Ports shown are the repos' existing (pre-range) assignments — existing stacks keep
