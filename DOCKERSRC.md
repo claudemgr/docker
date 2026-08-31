@@ -187,7 +187,9 @@ the templates change.
 - No `tini_provider` stage, no `COPY --from=tini_provider` line.
 
 Both are identical apart from `ENTRYPOINT`. OCI labels, `ENV HOSTNAME`, and
-`VOLUME`/`EXPOSE`/`HEALTHCHECK` are the same in both.
+`EXPOSE`/`HEALTHCHECK` are the same in both. Neither declares `VOLUME` — `dockersrc`
+images are toolchain/distro base images, not persistent services, so there is no
+`/config`/`/data` (or any other) mount point to reserve (see "Volumes" below).
 
 ## OCI label standard
 
@@ -535,8 +537,15 @@ fi
 
 ## Volumes
 
-- `/config` — persistent configuration
-- `/data` — persistent application data
+`dockersrc/{name}` images never declare `VOLUME` — they are toolchain/distro base
+images (OS repos, `go`/`rust`/`android` toolchains), not long-running services with
+state to persist. No Dockerfile in this repo family ships a `VOLUME` instruction,
+including for directories that look stateful (module caches, package caches,
+GOPATH-style tool directories) — those are build-time/runtime cache locations
+owned by the image, not user data. `/config` and `/data` persistent-volume
+mount points belong to `casjaysdevdocker/{name}` app repos only (see
+`CASJAYSDEVDOCKER.md` → "Volumes"), which run an actual service `FROM
+casjaysdev/{name}`.
 
 ---
 
@@ -737,7 +746,8 @@ CUSTOM_EXITCODE=0
 
 # Installation root for the Go distribution (not GOPATH)
 CUSTOM_GOINSTALL_DIR="/usr/local/go"
-# GOPATH: module cache, pkg index, user-installed binaries (declared VOLUME)
+# GOPATH: module cache, pkg index, user-installed binaries — build/runtime cache
+# owned by the image, not a persistent VOLUME (dockersrc images never declare one)
 CUSTOM_GOPATH_DIR="/usr/local/share/go"
 # Baked-in tool binaries land here so they are on the default PATH
 CUSTOM_GOBIN_DIR="/usr/local/bin"
