@@ -116,8 +116,11 @@ content (`05-custom.sh` with a real body, extra bin scripts, a hand-crafted READ
 those follow the hand-crafted rules in PARTs 5 and 6.
 `[hand-crafted]` — never overwritten by the template system.
 
-App repos may additionally carry project files (`IDEA.md`, `CLAUDE.md`, `TODO.AI.md`)
-per the global project conventions — they are repo-owned and never touched by tooling.
+App repos may additionally carry project files (`IDEA.md`, `CLAUDE.md`, `AGENTS.md`,
+`TODO.AI.md`) per the global project conventions — they are repo-owned and never
+touched by tooling. `AGENTS.md`, when present, is always a real-file copy of
+`CLAUDE.md`'s exact content — never a symlink (not portable across all
+platforms/filesystems).
 
 ## rootfs top-level policy
 

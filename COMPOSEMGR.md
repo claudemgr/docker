@@ -102,7 +102,9 @@ where they differ (labels, ports), this spec wins.
 ```
 
 Minimal repos (no configurable env) may omit `app.env.sample`. Nothing else belongs at
-the root. `IDEA.md`, `CLAUDE.md`, `TODO.AI.md` are allowed project files when needed.
+the root. `IDEA.md`, `CLAUDE.md`, `AGENTS.md`, `TODO.AI.md` are allowed project files
+when needed. `AGENTS.md`, when present, is always a real-file copy of `CLAUDE.md`'s
+exact content — never a symlink (not portable across all platforms/filesystems).
 
 # PART 3 — docker-compose.yaml Canon
 
