@@ -68,6 +68,12 @@ The Docker Hub push org is always `casjaysdev` regardless of where the repo is c
 8. **Only `root/`, `tmp/`, and `usr/` may exist at `rootfs/` top level** (PART 1).
 9. **Maintenance runs through the `dockersrc-bootstrap` agent** — do not improvise the
    update procedure from memory.
+10. **Output streams and exit codes** — every script under `rootfs/` (setup, entrypoint,
+   init.d, bin) writes errors, warnings and usage to stderr (`>&2`) and requested output to
+   stdout, and every non-zero exit has a one-line reason on stderr. Exit codes: `0` success,
+   `1` general error, `2` usage, `69` unavailable (unsupported arch or OS, missing tool,
+   download failed), `75` temporary failure, `77` permission denied, `78` invalid
+   configuration (sysexits.h for `65`-`78`); `__script_exit N` takes the same codes.
 
 ---
 
