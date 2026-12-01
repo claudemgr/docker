@@ -659,6 +659,8 @@ come from `gen-dockerfile actions`.
 
 ## Syntax gates
 
+Every unit of work must pass all applicable local verification gates before commit, regardless of task type or files changed. Fix failures and rerun the affected gates until they pass; CI being absent or filtered never waives local verification.
+
 Every touched script must pass before commit:
 
 ```bash

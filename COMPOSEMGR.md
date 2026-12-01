@@ -482,6 +482,8 @@ READMEs keep their structure; update facts only.
 
 # PART 7 — Verification & Commit
 
+Every unit of work must pass all applicable local verification gates before commit, regardless of task type or files changed. Fix failures and rerun the affected gates until they pass; CI being absent or filtered never waives local verification.
+
 Before every commit:
 
 1. `docker compose -f docker-compose.yaml config -q` — must exit 0 run in a state
