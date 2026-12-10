@@ -497,7 +497,7 @@ Before every commit:
    service and top level
 5. Any newly assigned published port is inside `63000`–`64999` and collides with no
    other composemgr repo (rule 5); line-1 comment and README Access match it
-6. Write `.git/COMMIT_MESS`, re-read it against the diff, then
+6. Write `.git/COMMIT_MESS` (a subject that names the actual change, never a status line such as "all todo items completed"), re-read it against the diff, then
    `gitcommit --dir {abs_path} all`
 
 ## Project Memory (.claude/memory/)

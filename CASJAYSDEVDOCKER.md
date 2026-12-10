@@ -698,7 +698,7 @@ git status --porcelain
 git diff --stat
 ```
 
-Write `.git/COMMIT_MESS` from the actual diff — subject ≤64 chars, body as
+Write `.git/COMMIT_MESS` from the actual diff — subject ≤64 chars that names the actual change (never a status line such as "all todo items completed"), body as
 `- path: change` bullets covering every changed file. Then:
 
 ```bash
