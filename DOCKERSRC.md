@@ -514,17 +514,17 @@ Set a value where its scope is: `docker run -e` or compose `environment` for one
 | See service failures in `docker logs` | `ENTRYPOINT_STREAM_LOGS` | `errors` for a daemon image, `all` for a CI database |
 | Fail a CI job when a service dies | `ENTRYPOINT_STOP_SERVICES`, `ENTRYPOINT_EXIT_ON_SERVICE_EXIT` | both `yes` |
 | Give slow services time to shut down | `ENTRYPOINT_STOP_TIMEOUT` | `30` for a database |
-| Turn one bundled service off | `{APPNAME}_ENABLED` | `-e nginx_ENABLED=no` |
+| Turn one bundled service off | `{APPNAME}_ENABLED` | `-e NGINX_ENABLED=no` |
 | Prepare `/config` without starting services | `CONTAINER_INIT` | `yes` on a first-run setup job |
 | Debug the start scripts | `DEBUGGER` | `-e DEBUGGER=on` |
-| Set the zone and public name | `TZ`, `DOMAINNAME`, `SERVER_NAME` | `TZ=Europe/London` |
+| Set the zone and public name | `TZ`, `SERVER_NAME`, the `--hostname` flag | `-e TZ=Europe/London --hostname app.example.com` |
 | Own mounted files as the host user | `PUID`, `PGID` | `-e PUID=1000 -e PGID=1000` |
-| Set a known login instead of a random one | `ENV_USER_NAME`, `ENV_USER_PASS` | from a compose `.env` file kept out of git |
+| Set a known login instead of a random one | `{APPNAME}_USER_NAME`, `{APPNAME}_USER_PASS_WORD` (root: `{APPNAME}_ROOT_*`) | from a compose `.env` file kept out of git |
 | Publish on another port or add one | `PORT`, `ENV_PORTS` | `PORT=8080`, `ENV_PORTS="8443"` |
 | Serve a site from git | `CONTAINER_WEB_SERVER_WWW_REPO` | a repo URL; the web root contents are replaced |
-| Point the healthcheck at the app | `HEALTH_ENDPOINTS` | `http://127.0.0.1:8080/healthz` |
-| Import a configuration tree once | `IMPORT_FROM_GIT` | an `https` git URL |
-| Schedule backups | `BACKUP_RUN_CRON`, `BACKUP_MAX_DAYS` | `24` hours, keep `7` days |
+| Point the healthcheck at the app | `HEALTH_ENDPOINTS` | set it in the image's `entrypoint.sh`: `-e` is overwritten |
+| Deploy a project into the web root | `IMPORT_FROM_GIT` | an `https` git URL: cloned when the root is empty, pulled on later starts |
+| Repeat a `backup` command | `BACKUP_RUN_CRON`, `BACKUP_MAX_DAYS` | every `24` hours, keep `7` days |
 | Serve HTTPS with your own certificate | `SSL_ENABLED`, `SSL_CERT`, `SSL_KEY` | mount both files under `/config/ssl` |
 | Request a public certificate | `CERT_BOT_ENABLED`, `CERT_BOT_MAIL`, `CERTBOT_DOMAINS` | `true`, an admin address, `app.example.com` |
 | Stop config detection for software the image lacks | `*_CONFIG_FILE`, `PHP_INI_DIR` | `export NGINX_CONFIG_FILE="${NGINX_CONFIG_FILE:-none}"` |
@@ -560,8 +560,8 @@ Set a value where its scope is: `docker run -e` or compose `environment` for one
 ### Container identity and system
 
 - `CONTAINER_NAME` / `ENV_CONTAINER_NAME`
-- `HOSTNAME`, `SERVER_HOSTNAME`
-- `DOMAINNAME` (–)
+- `HOSTNAME`, `DOMAINNAME` — read from the system at start; set them with `--hostname`, not `-e`
+- `SERVER_HOSTNAME`
 - `FULL_DOMAIN_NAME` (`DOMAINNAME`, else `HOSTNAME`)
 - `SERVER_NAME` — name passed to services
 - `EMAIL_DOMAIN` (`DOMAINNAME`, else `HOSTNAME`)
@@ -586,14 +586,16 @@ Set a value where its scope is: `docker run -e` or compose `environment` for one
 
 ### Account credentials
 
-- `ENV_ROOT_USER_NAME`, `ENV_ROOT_USER_PASS`
-- `ENV_USER_NAME`, `ENV_USER_PASS`
+- `{APPNAME}_ROOT_USER_NAME`, `{APPNAME}_ROOT_PASS_WORD`
+- `{APPNAME}_USER_NAME`, `{APPNAME}_USER_PASS_WORD`
 - `RANDOM_PASS_ROOT`, `RANDOM_PASS_USER` — random password length
   (`16`)
 - `SET_RANDOM_PASS` — generated 16 character password
 - `SHOW_PASSWORDS` (`no`)
 
 ### Ports, health and web
+
+`SERVER_PORTS`, `WEB_SERVER_PORT`, `HEALTH_ENABLED`, `HEALTH_ENDPOINTS` and `SERVICES_LIST` are assigned in the image's `entrypoint.sh` after the env files are read, so a `-e` or `/config/env` value is overwritten; set them there.
 
 - `PORT`, `SERVICE_PORT` (`PORT`)
 - `ENV_PORTS` — extra ports; a `/proto` suffix is stripped
