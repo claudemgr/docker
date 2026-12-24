@@ -495,10 +495,10 @@ A command given to the container (`sh`, `bash`, `exec ...`, any program) is run 
 7. `/config/env/{APPNAME}.sh` and `{APPNAME}.local.sh` — one service
 
 Image-wide code and the `__entrypoint_local` hook go in
-`/usr/local/etc/docker/functions/*.sh` (read by the entrypoint only).
+`/usr/local/etc/docker/functions/*.sh` (read by the entrypoint and the service scripts).
 There are no generic env files; do not add them back.
 
-`/usr/local/etc/docker/env/*.sh` is DEPRECATED: add no new file there. A setting of the image moves to `functions/{name}.sh` as `export VAR="${VAR:-value}"` (the service scripts inherit the export). Files that already exist are still read until the generator drops the directory.
+`/usr/local/etc/docker/env/*.sh` is DEPRECATED: add no new file there. A setting of the image moves to `functions/{name}.sh` as `export VAR="${VAR:-value}"` (read by the entrypoint and the service scripts). Files that already exist are still read until the generator drops the directory.
 
 ## Runtime environment variables
 
@@ -695,7 +695,7 @@ MariaDB:
 - `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD`,
   `MARIADB_RANDOM_ROOT_PASSWORD`, `MARIADB_INITDB_SKIP_TZINFO` (–)
 
-PostgreSQL: `PGDATA`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+PostgreSQL: `PGDATA` (replaced by `DATABASE_DIR_PGSQL` only when that is not the default), `POSTGRES_USER`, `POSTGRES_PASSWORD`
 
 MongoDB:
 
