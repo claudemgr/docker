@@ -648,8 +648,9 @@ schedule trigger, fixed version tag only). All actions are SHA-pinned — never 
 - **Registry strategy:** always logs in to the Gitea registry with a package-scoped token
   (`secrets.PKG_REGISTRY_TOKEN`, user `vars.PKG_REGISTRY_USER` falling back to
   `github.actor`, host `vars.PKG_REGISTRY` falling back to `github.server_url` without its
-  scheme); the Actions job token (`secrets.GITEA_TOKEN`) is not accepted by the registry.
-  Secret and variable names must not start with `GITEA_` or `GITHUB_`. Conditionally logs
+  scheme); the Actions job token (`secrets.GITHUB_TOKEN`) is not accepted by the registry.
+  Secret and variable names the project defines must not start with `GITEA_` or `GITHUB_`
+  (runner-provided names such as `GITHUB_TOKEN` are used as they are). Conditionally logs
   in to Docker Hub when `vars.DOCKER_USERNAME` is set (`vars.DOCKER_USERNAME` +
   `secrets.DOCKER_PASSWORD`, falling back to `secrets.DOCKER_TOKEN`; `vars.DOCKER_REGISTRY`
   overrides the registry, `vars.DOCKER_ORG` the namespace)
