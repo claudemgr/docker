@@ -110,7 +110,6 @@ plus whatever the toolchain needs.
         ├── bin/                   # [generated*] entrypoint.sh, pkmgr, symlink, copy,
         │                          #   healthcheck + [hand-crafted] repo-specific scripts
         └── etc/docker/
-            ├── env/               # DEPRECATED, add nothing new (use functions/*.sh)
             ├── functions/
             │   ├── entrypoint.sh  # [generated] entrypoint function library
             │   └── *.sh           # [hand-crafted] image-wide code, __entrypoint_local (optional)
@@ -489,16 +488,15 @@ A command given to the container (`sh`, `bash`, `exec ...`, any program) is run 
 1. `docker run -e` / compose `environment`
 2. `entrypoint.sh` sets its defaults
 3. `/root/env.sh`
-4. `/usr/local/etc/docker/env/*.sh` — DEPRECATED (below)
-5. `__set_env_defaults` fills what is still unset
-6. `/config/env/*.sh` — user files, read last, so they win
-7. `/config/env/{APPNAME}.sh` and `{APPNAME}.local.sh` — one service
+4. `__set_env_defaults` fills what is still unset
+5. `/config/env/*.sh` — user files, read last, so they win
+6. `/config/env/{APPNAME}.sh` and `{APPNAME}.local.sh` — one service
 
 Image-wide code and the `__entrypoint_local` hook go in
 `/usr/local/etc/docker/functions/*.sh` (read by the entrypoint and the service scripts).
 There are no generic env files; do not add them back.
 
-`/usr/local/etc/docker/env/*.sh` is DEPRECATED: add no new file there. A setting of the image moves to `functions/{name}.sh` as `export VAR="${VAR:-value}"` (read by the entrypoint and the service scripts). Files that already exist are still read until the generator drops the directory.
+`/usr/local/etc/docker/env/` is removed: never create it. A repo that still has `rootfs/usr/local/etc/docker/env/` moves each setting into `functions/{name}.sh` as `export VAR="${VAR:-value}"` (read by the entrypoint and the service scripts) and deletes the directory.
 
 ## Runtime environment variables
 
