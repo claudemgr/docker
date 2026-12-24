@@ -110,9 +110,10 @@ date tag) — no per-version Dockerfile variants. The application itself is inst
         ├── bin/                   # [generated*] entrypoint.sh, pkmgr, symlink, copy,
         │                          #   healthcheck + [hand-crafted] app-specific scripts
         └── etc/docker/
-            ├── env/               # [hand-crafted] build/runtime env fragments (optional)
+            ├── env/               # [hand-crafted] image-specific settings only, *.sh (optional)
             ├── functions/
-            │   └── entrypoint.sh  # [generated] entrypoint function library
+            │   ├── entrypoint.sh  # [generated] entrypoint function library
+            │   └── *.sh           # [hand-crafted] image-wide code, __entrypoint_local (optional)
             └── init.d/            # [hand-crafted] runtime init scripts (one per service)
 ```
 
@@ -366,6 +367,17 @@ Other flags: `-k`/`--keep` (never overwrite), `--replace` (new header replaces o
 Generated at the repo root; sourced by `gen-dockerfile` and by CI at build time. App
 repos carry exactly one. It is a pure `KEY="value"` file — no logic.
 
+## Dockerfile build arguments
+
+`IMAGE_NAME`, `IMAGE_REPO`, `IMAGE_VERSION`, `CONTAINER_VERSION`,
+`BUILD_DATE`, `BUILD_VERSION`, `PULL_URL`, `DISTRO_VERSION`,
+`LANGUAGE`, `TIMEZONE`, `TZ`, `USER`, `LICENSE`, `WWW_ROOT_DIR`,
+`PATH`, `SHELL_OPTS`, `SERVICE_PORT`, `EXPOSE_PORTS`, `PHP_VERSION`,
+`PHP_SERVER`, `NODE_VERSION`, `NODE_MANAGER`, `PACK_LIST`
+
+Image `ENV`: `ENV`, `SHELL`, `PATH`, `TZ`, `TIMEZONE`, `LANG`, `TERM`,
+`HOSTNAME`.
+
 ## Variables
 
 | Variable | Purpose |
@@ -439,7 +451,7 @@ found to contain real logic beyond the stub.
 ```
 entrypoint.sh (PID 1 is tini, or the image's own init when ENV_ENTRYPOINT replaces it)
 ├─ Load /usr/local/etc/docker/functions/entrypoint.sh, then every other *.sh beside it
-├─ Source env in the load order of "Runtime and build variables" (/config/env/*.sh last)
+├─ Source env in the order of "Where to set variables" (/config/env/*.sh last)
 ├─ Seed /config and /data on first run
 ├─ __entrypoint_local hook (service start only)
 ├─ __start_init_scripts — source every init.d/*.sh in sort order
@@ -449,17 +461,13 @@ entrypoint.sh (PID 1 is tini, or the image's own init when ENV_ENTRYPOINT replac
 ```
 
 A command given to the container (`sh`, `bash`, `exec ...`, any program) is run with `exec`, so its exit status is the container's.
-`ENTRYPOINT_MESSAGE=no` silences the startup lines; a toolchain image whose output is captured by builds sets it in `/usr/local/etc/docker/env/`.
+`ENTRYPOINT_MESSAGE=no` silences the startup lines; an image whose output is captured sets it in `/usr/local/etc/docker/env/`.
 
 `rootfs/usr/local/bin/` generated set: `entrypoint.sh`, `pkmgr`, `symlink`, `copy`,
 `healthcheck`. `pkmgr` wraps the native package manager (`apk`, `apt-get`, `dnf`,
 `pacman`) behind `pkmgr update|install|remove|clean`.
 
-## Runtime and build variables
-
-The complete variable reference of the generated `entrypoint.sh`, the function library and the `init.d` service scripts (templates in `casjay-dotfiles/scripts`). `{APPNAME}` is the service name; a dash means the default is empty. A variable is added or renamed in the templates first, then here; never invent one.
-
-### Where to set them, in load order
+### Where to set variables, in load order
 
 1. `docker run -e` / compose `environment`
 2. `entrypoint.sh` sets its defaults
@@ -472,6 +480,10 @@ The complete variable reference of the generated `entrypoint.sh`, the function l
 Image-wide code and the `__entrypoint_local` hook go in
 `/usr/local/etc/docker/functions/*.sh` (read by the entrypoint only).
 There are no generic env files; do not add them back.
+
+## Runtime environment variables
+
+`{APPNAME}` is the service name; a dash means the default is empty. A variable is added or renamed in the generator templates first, then here.
 
 ### Entrypoint behavior
 
@@ -645,47 +657,11 @@ MongoDB:
 CouchDB: `COUCHDB_NODENAME` (`NODENAME`), `COUCHDB_USER`,
 `COUCHDB_PASSWORD`; each also as `ENV_…`
 
-### Set in an `init.d` service script
-
-These are edited per service, not passed to the container:
-
-- Command: `EXEC_CMD_BIN`, `EXEC_CMD_ARGS`, `EXEC_PRE_SCRIPT`,
-  `CMD_ENV`, `RESET_ENV` (`no`), `PRE_EXEC_MESSAGE`,
-  `POST_EXECUTE_WAIT_TIME` (`1`, minutes)
-- Lifecycle: `SERVICE_USES_PID` (`no` for config-only services),
-  `SERVICE_STOP_SIGNAL` (`TERM`)
-- Type: `IS_WEB_SERVER`, `IS_DATABASE_SERVICE`,
-  `USES_DATABASE_SERVICE` (all `no`), `DATABASE_SERVICE_TYPE`
-  (`sqlite`)
-- Paths: `DATA_DIR`, `CONF_DIR`, `ETC_DIR`, `TMP_DIR`, `RUN_DIR`,
-  `LOG_DIR`, `VAR_DIR`, `ADDITIONAL_CONFIG_DIRS`,
-  `ADD_APPLICATION_FILES`, `ADD_APPLICATION_DIRS`
-
 ### Set by the scripts (read only)
 
 `INIT_DATE`, `ENTRYPOINT_FIRST_RUN`, `DATA_DIR_INITIALIZED`,
 `CONFIG_DIR_INITIALIZED`, `SERVICE_NAME`, `SERVICE_PID_FILE`,
 `SERVICE_IS_RUNNING`, `SERVICE_EXIT_CODE`, `START_SCRIPT`
-
-### Dockerfile build arguments
-
-`IMAGE_NAME`, `IMAGE_REPO`, `IMAGE_VERSION`, `CONTAINER_VERSION`,
-`BUILD_DATE`, `BUILD_VERSION`, `PULL_URL`, `DISTRO_VERSION`,
-`LANGUAGE`, `TIMEZONE`, `TZ`, `USER`, `LICENSE`, `WWW_ROOT_DIR`,
-`PATH`, `SHELL_OPTS`, `SERVICE_PORT`, `EXPOSE_PORTS`, `PHP_VERSION`,
-`PHP_SERVER`, `NODE_VERSION`, `NODE_MANAGER`, `PACK_LIST`
-
-Image `ENV`: `ENV`, `SHELL`, `PATH`, `TZ`, `TIMEZONE`, `LANG`, `TERM`,
-`HOSTNAME`.
-
-### `.env.scripts` (read by `gen-dockerfile`)
-
-`ENV_DOCKERFILE`, `ENV_USE_TEMPLATE`, `ENV_REGISTRY_URL`,
-`ENV_REGISTRY_ORG`, `ENV_REGISTRY_REPO`, `ENV_REGISTRY_PUSH`,
-`ENV_IMAGE_TAG`, `ENV_ADD_TAGS`, `ENV_ADD_IMAGE_PUSH`, `ENV_PULL_URL`,
-`ENV_DISTRO_TAG`, `ENV_VENDOR`, `ENV_AUTHOR`, `ENV_MAINTAINER`,
-`ENV_GIT_REPO_URL`, `ENV_ENTRYPOINT`, `ENV_HEALTHCHECK`,
-`ENV_STOPSIGNAL`, `ENV_PACKAGES`
 
 ## App-specific bin scripts
 
@@ -737,10 +713,28 @@ ROOT_FILE_PREFIX="/config/secure/auth/root"
 USER_FILE_PREFIX="/config/secure/auth/user"
 ```
 
+### All variables a service script may set
+
+These are edited per service, not passed to the container:
+
+- Command: `EXEC_CMD_BIN`, `EXEC_CMD_ARGS`, `EXEC_PRE_SCRIPT`,
+  `CMD_ENV`, `RESET_ENV` (`no`), `PRE_EXEC_MESSAGE`,
+  `POST_EXECUTE_WAIT_TIME` (`1`, minutes)
+- Lifecycle: `SERVICE_USES_PID` (`no` for config-only services),
+  `SERVICE_STOP_SIGNAL` (`TERM`)
+- Type: `IS_WEB_SERVER`, `IS_DATABASE_SERVICE`,
+  `USES_DATABASE_SERVICE` (all `no`), `DATABASE_SERVICE_TYPE`
+  (`sqlite`)
+- Paths: `DATA_DIR`, `CONF_DIR`, `ETC_DIR`, `TMP_DIR`, `RUN_DIR`,
+  `LOG_DIR`, `VAR_DIR`, `ADDITIONAL_CONFIG_DIRS`,
+  `ADD_APPLICATION_FILES`, `ADD_APPLICATION_DIRS`
+
 ## Hook functions
 
-The `start-service` template generates all outer hooks fully implemented — customise via
-the matching `*_local()` stub, which each outer hook calls automatically if defined:
+The `start-service` template generates all outer hooks fully implemented. Customise one by
+defining the matching `*_local()` function in the init.d script; each outer hook calls it when
+it is defined. The template defines none itself: `/config/env/{SERVICE_NAME}.local.sh` holds
+user fallbacks that never replace a hook the script defines.
 
 | Outer hook (do not redefine) | Customise via |
 |------------------------------|---------------|
@@ -1080,13 +1074,14 @@ __pre_execute() {
 	local exitCode=0
 	...
 	# allow custom functions
-	if builtin type -t __pre_execute_local | grep -q 'function'; then __pre_execute_local; fi
+	if declare -F __pre_execute_local >/dev/null; then
+		__pre_execute_local
+	fi
 	return $exitCode
 }
 ```
 
-The stubs (`__pre_execute_local() { true; }` etc.) live near the bottom of the
-script — replace a stub's body to customize; regeneration then only requires
-re-applying the variable block and the non-stub hooks. Multi-service apps ship one
-script per service with two-digit ordering (`05-dockerd.sh`, `08-gitea.sh`,
-`zz-act_runner.sh` for run-last).
+The template ships no hook stubs: add the `*_local()` function to the script (for example
+`__pre_execute_local() { ...; }`), so regeneration only requires re-applying the variable
+block and those functions. Multi-service apps ship one script per service with two-digit
+ordering (`05-dockerd.sh`, `08-gitea.sh`, `zz-act_runner.sh` for run-last).
