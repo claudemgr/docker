@@ -557,6 +557,12 @@ Set a value where its scope is: `docker run -e` or compose `environment` for one
 - `DEBUGGER` — `on` enables tracing, as does `/config/.debug`
 - `DEBUGGER_OPTIONS` — extra `set` flags
 
+The toolchain images (`go`, `rust`, `android`) default `ENTRYPOINT_STREAM_LOGS` to `errors` in `functions/local.sh`, so only error output of a service reaches the container log:
+
+```bash
+export ENTRYPOINT_STREAM_LOGS="${ENTRYPOINT_STREAM_LOGS:-errors}"
+```
+
 ### Container identity and system
 
 - `CONTAINER_NAME` / `ENV_CONTAINER_NAME`
