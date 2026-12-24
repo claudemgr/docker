@@ -110,7 +110,7 @@ plus whatever the toolchain needs.
         ├── bin/                   # [generated*] entrypoint.sh, pkmgr, symlink, copy,
         │                          #   healthcheck + [hand-crafted] repo-specific scripts
         └── etc/docker/
-            ├── env/               # [hand-crafted] image-specific settings only, *.sh (optional)
+            ├── env/               # DEPRECATED, add nothing new (use functions/*.sh)
             ├── functions/
             │   ├── entrypoint.sh  # [generated] entrypoint function library
             │   └── *.sh           # [hand-crafted] image-wide code, __entrypoint_local (optional)
@@ -478,7 +478,7 @@ entrypoint.sh (PID 1 is tini, or the image's own init when ENV_ENTRYPOINT replac
 ```
 
 A command given to the container (`sh`, `bash`, `exec ...`, any program) is run with `exec`, so its exit status is the container's.
-`ENTRYPOINT_MESSAGE=no` silences the startup lines; an image whose output is captured sets it in `/usr/local/etc/docker/env/`.
+`ENTRYPOINT_MESSAGE=no` silences the startup lines; an image whose output is captured exports it from `/usr/local/etc/docker/functions/{name}.sh`.
 
 `rootfs/usr/local/bin/` generated set: `entrypoint.sh`, `pkmgr`, `symlink`, `copy`,
 `healthcheck`. `pkmgr` wraps the native package manager (`apk`, `apt-get`, `dnf`,
@@ -489,7 +489,7 @@ A command given to the container (`sh`, `bash`, `exec ...`, any program) is run 
 1. `docker run -e` / compose `environment`
 2. `entrypoint.sh` sets its defaults
 3. `/root/env.sh`
-4. `/usr/local/etc/docker/env/*.sh` — image-specific settings only
+4. `/usr/local/etc/docker/env/*.sh` — DEPRECATED (below)
 5. `__set_env_defaults` fills what is still unset
 6. `/config/env/*.sh` — user files, read last, so they win
 7. `/config/env/{APPNAME}.sh` and `{APPNAME}.local.sh` — one service
@@ -498,9 +498,38 @@ Image-wide code and the `__entrypoint_local` hook go in
 `/usr/local/etc/docker/functions/*.sh` (read by the entrypoint only).
 There are no generic env files; do not add them back.
 
+`/usr/local/etc/docker/env/*.sh` is DEPRECATED: add no new file there. A setting of the image moves to `functions/{name}.sh` as `export VAR="${VAR:-value}"` (the service scripts inherit the export). Files that already exist are still read until the generator drops the directory.
+
 ## Runtime environment variables
 
 `{APPNAME}` is the service name; a dash means the default is empty. A variable is added or renamed in the generator templates first, then here.
+
+### When to use which variable
+
+Set a value where its scope is: `docker run -e` or compose `environment` for one container, `functions/{name}.sh` for every container of the image (as `export VAR="${VAR:-value}"`, so the user's value still wins), the variable block of the `init.d` script for one service, and `/config/env/*.sh` for a user's persistent override.
+
+| When you need to | Use | Example |
+|------------------|-----|---------|
+| Keep captured command output clean | `ENTRYPOINT_MESSAGE` | `-e ENTRYPOINT_MESSAGE=no` on a build or report container |
+| See service failures in `docker logs` | `ENTRYPOINT_STREAM_LOGS` | `errors` for a daemon image, `all` for a CI database |
+| Fail a CI job when a service dies | `ENTRYPOINT_STOP_SERVICES`, `ENTRYPOINT_EXIT_ON_SERVICE_EXIT` | both `yes` |
+| Give slow services time to shut down | `ENTRYPOINT_STOP_TIMEOUT` | `30` for a database |
+| Turn one bundled service off | `{APPNAME}_ENABLED` | `-e nginx_ENABLED=no` |
+| Prepare `/config` without starting services | `CONTAINER_INIT` | `yes` on a first-run setup job |
+| Debug the start scripts | `DEBUGGER` | `-e DEBUGGER=on` |
+| Set the zone and public name | `TZ`, `DOMAINNAME`, `SERVER_NAME` | `TZ=Europe/London` |
+| Own mounted files as the host user | `PUID`, `PGID` | `-e PUID=1000 -e PGID=1000` |
+| Set a known login instead of a random one | `ENV_USER_NAME`, `ENV_USER_PASS` | from a compose `.env` file kept out of git |
+| Publish on another port or add one | `PORT`, `ENV_PORTS` | `PORT=8080`, `ENV_PORTS="8443"` |
+| Serve a site from git | `CONTAINER_WEB_SERVER_WWW_REPO` | a repo URL; the web root contents are replaced |
+| Point the healthcheck at the app | `HEALTH_ENDPOINTS` | `http://127.0.0.1:8080/healthz` |
+| Import a configuration tree once | `IMPORT_FROM_GIT` | an `https` git URL |
+| Schedule backups | `BACKUP_RUN_CRON`, `BACKUP_MAX_DAYS` | `24` hours, keep `7` days |
+| Serve HTTPS with your own certificate | `SSL_ENABLED`, `SSL_CERT`, `SSL_KEY` | mount both files under `/config/ssl` |
+| Request a public certificate | `CERT_BOT_ENABLED`, `CERT_BOT_MAIL`, `CERTBOT_DOMAINS` | `true`, an admin address, `app.example.com` |
+| Stop config detection for software the image lacks | `*_CONFIG_FILE`, `PHP_INI_DIR` | `export NGINX_CONFIG_FILE="${NGINX_CONFIG_FILE:-none}"` |
+| Create an application database on first run | `ENV_DATABASE_USER`, `ENV_DATABASE_PASSWORD`, `DATABASE_CREATE` | user, secret and database name |
+| Use an engine's own official settings | `MARIADB_*`, `POSTGRES_*`, `MONGO_INITDB_*` | `-e POSTGRES_PASSWORD=...` |
 
 ### Entrypoint behavior
 
