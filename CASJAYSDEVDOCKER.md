@@ -182,10 +182,10 @@ always the matching `casjaysdev/*` image:
 
 | Template | Final stage | Init / PID 1 | App pulls FROM |
 |----------|-------------|--------------|----------------|
-| `alpine.template` | `scratch.template` | tini | `casjaysdev/alpine` |
+| `alpinelinux.template` (`alpine`) | `scratch.template` | tini | `casjaysdev/alpine` |
 | `debian.template` | `scratch.template` | tini | `casjaysdev/debian` |
 | `ubuntu.template` | `scratch.template` | tini | `casjaysdev/ubuntu` |
-| `rhel.template` | `scratch.template` | tini | `casjaysdev/almalinux` |
+| `almalinux.template` (`rhel`) | `scratch.template` | tini | `casjaysdev/almalinux` |
 | `archlinux.template` | `scratch.template` | tini | `casjaysdev/archlinux` (multi-arch manifest) |
 | `web.template` | `systemd.template` | `/sbin/init` | `casjaysdev/web` |
 | `xorg.template` | `systemd.template` | `/sbin/init` | `casjaysdev/xorg` |
@@ -204,8 +204,10 @@ stack, or a distro-specific package.
 - `STOPSIGNAL SIGRTMIN+3`
 - No `tini_provider` stage, no `COPY --from=tini_provider` line.
 
-Both are identical apart from `ENTRYPOINT`. OCI labels, `ENV HOSTNAME`, and
-`VOLUME`/`EXPOSE`/`HEALTHCHECK` are the same in both.
+The `.env.scripts` variables `ENV_ENTRYPOINT`, `ENV_HEALTHCHECK` (JSON arrays) and `ENV_STOPSIGNAL` override the final stage's `ENTRYPOINT`, the `HEALTHCHECK` command and `STOPSIGNAL`; empty keeps the template default. A repo that needs a different value sets it there, never by editing the generated `Dockerfile`, because regeneration drops a hand edit. The default healthcheck is `[ "/usr/local/bin/entrypoint.sh", "healthcheck" ]` with `--start-period=10m --interval=5m --timeout=15s`.
+
+Both are identical apart from the default `ENTRYPOINT`. OCI labels, `ENV HOSTNAME`, and
+`EXPOSE`/`HEALTHCHECK` are the same in both. Neither declares `VOLUME`.
 
 ## OCI label standard
 
@@ -381,6 +383,9 @@ repos carry exactly one. It is a pure `KEY="value"` file — no logic.
 | `ENV_IMAGE_TAG` | Default image tag (`latest`) |
 | `ENV_ADD_TAGS` | Additional comma-separated tags; `USE_DATE` auto-generates a date tag |
 | `ENV_PACKAGES` | Space-separated package list |
+| `ENV_ENTRYPOINT` | Final-stage `ENTRYPOINT` as a JSON array; empty keeps the template default |
+| `ENV_HEALTHCHECK` | `HEALTHCHECK` command as a JSON array; empty keeps the default |
+| `ENV_STOPSIGNAL` | `STOPSIGNAL`; empty keeps `SIGRTMIN+3` |
 | `ENV_VENDOR` / `ENV_AUTHOR` / `ENV_MAINTAINER` | Label metadata |
 | `SERVICE_PORT` | Primary exposed port — apps normally set this |
 | `EXPOSE_PORTS` | Additional exposed ports |
@@ -432,18 +437,255 @@ found to contain real logic beyond the stub.
 ## Entrypoint flow
 
 ```
-tini → /usr/local/bin/entrypoint.sh
-├─ Load /usr/local/etc/docker/functions/entrypoint.sh
-├─ Source env: /root/env.sh, /usr/local/etc/docker/env/*.sh, /config/env/*.sh
+entrypoint.sh (PID 1 is tini, or the image's own init when ENV_ENTRYPOINT replaces it)
+├─ Load /usr/local/etc/docker/functions/entrypoint.sh, then every other *.sh beside it
+├─ Source env in the load order of "Runtime and build variables" (/config/env/*.sh last)
 ├─ Seed /config and /data on first run
+├─ __entrypoint_local hook (service start only)
 ├─ __start_init_scripts — source every init.d/*.sh in sort order
+├─ Supervise the services (ENTRYPOINT_STOP_SERVICES, ENTRYPOINT_EXIT_ON_SERVICE_EXIT)
 ├─ Handle `healthcheck` command
 └─ Execute main application
 ```
 
+A command given to the container (`sh`, `bash`, `exec ...`, any program) is run with `exec`, so its exit status is the container's.
+`ENTRYPOINT_MESSAGE=no` silences the startup lines; a toolchain image whose output is captured by builds sets it in `/usr/local/etc/docker/env/`.
+
 `rootfs/usr/local/bin/` generated set: `entrypoint.sh`, `pkmgr`, `symlink`, `copy`,
 `healthcheck`. `pkmgr` wraps the native package manager (`apk`, `apt-get`, `dnf`,
 `pacman`) behind `pkmgr update|install|remove|clean`.
+
+## Runtime and build variables
+
+The complete variable reference of the generated `entrypoint.sh`, the function library and the `init.d` service scripts (templates in `casjay-dotfiles/scripts`). `{APPNAME}` is the service name; a dash means the default is empty. A variable is added or renamed in the templates first, then here; never invent one.
+
+### Where to set them, in load order
+
+1. `docker run -e` / compose `environment`
+2. `entrypoint.sh` sets its defaults
+3. `/root/env.sh`
+4. `/usr/local/etc/docker/env/*.sh` — image-specific settings only
+5. `__set_env_defaults` fills what is still unset
+6. `/config/env/*.sh` — user files, read last, so they win
+7. `/config/env/{APPNAME}.sh` and `{APPNAME}.local.sh` — one service
+
+Image-wide code and the `__entrypoint_local` hook go in
+`/usr/local/etc/docker/functions/*.sh` (read by the entrypoint only).
+There are no generic env files; do not add them back.
+
+### Entrypoint behavior
+
+- `ENTRYPOINT_MESSAGE` (`yes`) — show startup messages
+- `ENTRYPOINT_STREAM_LOGS` (`no`) — `yes`: monitor follows
+  `/data/logs/*/*.log`; `errors`: service stderr also reaches the
+  container log; `all`: stdout and stderr reach the container log
+- `ENTRYPOINT_STOP_SERVICES` (`no`) — `yes`: stop services cleanly on
+  container stop or failed start
+- `ENTRYPOINT_EXIT_ON_SERVICE_EXIT` (`no`) — `yes`: stop the container
+  when a daemon service exits
+- `ENTRYPOINT_STOP_TIMEOUT` (`8`) — seconds to wait for services
+- `EXIT_ON_SERVICE_FAILURE` (`true`) — exit when two or more services
+  fail to start
+- `SERVICE_MONITOR_INTERVAL` (`60`) — seconds between process checks
+- `SERVICE_FAILURE_THRESHOLD` (`3`) — missing processes that end the
+  container
+- `SERVICES_LIST` / `PROCS_LIST` — processes to monitor; `PROCS_LIST`
+  replaces `SERVICES_LIST`
+- `START_SERVICES` (`yes`) — set to `no` once the PID file exists
+- `SKIP_SERVICE_START` (`no`) — set by the entrypoint for commands that
+  must not start services
+- `CONTAINER_INIT` (`no`) — `yes`: initialize without running services
+- `{APPNAME}_ENABLED` — any value other than `yes` disables the service
+- `DEBUGGER` — `on` enables tracing, as does `/config/.debug`
+- `DEBUGGER_OPTIONS` — extra `set` flags
+
+### Container identity and system
+
+- `CONTAINER_NAME` / `ENV_CONTAINER_NAME`
+- `HOSTNAME`, `SERVER_HOSTNAME`
+- `DOMAINNAME` (–)
+- `FULL_DOMAIN_NAME` (`DOMAINNAME`, else `HOSTNAME`)
+- `SERVER_NAME` — name passed to services
+- `EMAIL_DOMAIN` (`DOMAINNAME`, else `HOSTNAME`)
+- `EMAIL_RELAY` (–)
+- `SERVER_ADMIN` (`root@EMAIL_DOMAIN`)
+- `TZ`, `TIMEZONE` (`America/New_York`)
+- `LANG` (`C.UTF-8` if unset); `LC_ALL` follows it
+- `CONTAINER_IP4_ADDRESS`, `CONTAINER_IP6_ADDRESS` — detected
+- `CUSTOM_DNS` — `yes` keeps your `/etc/resolv.conf`
+- `UPDATE_FILE_HOSTS`, `UPDATE_FILE_RESOLV`, `UPDATE_FILE_TZ` — set by
+  the entrypoint to allow those system file updates
+- `DOCKER_HOST` (`unix://var/run/docker.sock`)
+
+### Users and permissions
+
+- `PUID`, `PGID` — override `SERVICE_USER` / `SERVICE_GROUP`
+- `SERVICE_USER`, `SERVICE_GROUP` (–)
+- `SERVICE_UID`, `SERVICE_GID` (`0` in entrypoint and services)
+- `USER_UID`, `USER_GID` — fallback ids when creating a user
+- `RUNAS_USER` (`root`)
+- `USER` (`root`)
+
+### Account credentials
+
+- `ENV_ROOT_USER_NAME`, `ENV_ROOT_USER_PASS`
+- `ENV_USER_NAME`, `ENV_USER_PASS`
+- `RANDOM_PASS_ROOT`, `RANDOM_PASS_USER` — random password length
+  (`16`)
+- `SET_RANDOM_PASS` — generated 16 character password
+- `SHOW_PASSWORDS` (`no`)
+
+### Ports, health and web
+
+- `PORT`, `SERVICE_PORT` (`PORT`)
+- `ENV_PORTS` — extra ports; a `/proto` suffix is stripped
+- `SERVER_PORTS`, `WEB_SERVER_PORT`, `WEB_SERVER_PORTS`
+  (`ENV_WEB_SERVER_PORTS`); port `443` turns SSL on
+- `CONTAINER_WEB_SERVER_PROTOCOL` — `https` turns SSL on
+- `CONTAINER_WEB_SERVER_WWW_REPO` — git repo cloned into the web root,
+  replacing its contents
+- `HEALTH_ENABLED` (`yes` in the entrypoint)
+- `HEALTH_ENDPOINTS` — comma separated URLs
+- `HEALTH_URL` (–)
+- `WWW_ROOT_DIR` / `ENV_WWW_ROOT_DIR`
+  (`/usr/local/share/httpd/default`)
+- `WWW_INIT` — `true` seeds the web root from the default template
+- `PHP_DEV_SERVER_PORT`
+- `VCAP_APP_HOST` (`0.0.0.0`), `VCAP_APP_PORT` (`19054`)
+
+Text replaced in web and config files:
+`SERVER_SITE_TITLE` (`CasjaysDev - Docker Container`),
+`SERVICE_PROTOCOL` (`http`), `REPLACE_CONTAINER_IP4` (`127.0.0.1`),
+`COPYRIGHT_FOOTER`, `LAST_UPDATED_ON_MESSAGE`.
+
+### Directories and files
+
+- `LOCAL_BIN_DIR` / `ENV_LOCAL_BIN_DIR` (`/usr/local/bin`)
+- `WORK_DIR` / `ENV_WORK_DIR`
+- `IMPORT_FROM_GIT` — git URL (`https`, `http`, `git`, `ssh`)
+- `ENTRYPOINT_PID_FILE` (`/run/.entrypoint.pid`)
+- `ENTRYPOINT_INIT_FILE` (`/config/.entrypoint.done`)
+- `ENTRYPOINT_DATA_INIT_FILE` (`/data/.docker_has_run`)
+- `ENTRYPOINT_CONFIG_INIT_FILE` (`/config/.docker_has_run`)
+
+### Backups
+
+- `BACKUP_DIR` / `ENV_BACKUP_DIR` (`/data/backups`)
+- `BACKUP_MAX_DAYS` (–)
+- `BACKUP_RUN_CRON` — hours between backups
+- `BACK_EXCLUDE_DIR` — extra path to exclude
+- `CRON_NAME` — name for a cron job
+
+### SSL and certificates
+
+- `SSL_ENABLED` (`false`)
+- `SSL_DIR` — set from `SSL_CONTAINER_DIR` (`/config/ssl`); a `-e
+  SSL_DIR` value is overwritten, override it in `/config/env`
+- `SSL_CA` (`/config/ssl/ca.crt`)
+- `SSL_KEY` (`/config/ssl/localhost.pem`)
+- `SSL_CERT` (`/config/ssl/localhost.crt`)
+- `FORCE_SSL` — any value regenerates the certificate
+- `VALID_FOR` — certificate days
+- `RSA` (`4096`), `DAYS_VALID` (`3650`)
+- `COUNTRY` (`US`), `STATE` (`NY`), `CITY` (`Albany`)
+- `ORG` (`Casjays Developments`), `UNIT` (`CasjaysDev`)
+- `CN` (`FULL_DOMAIN_NAME`)
+- `CERT_BOT_ENABLED` / `ENV_CERT_BOT_ENABLED` (`false`)
+- `CERT_BOT_MAIL` / `ENV_CERT_BOT_MAIL`
+- `CERTBOT_DOMAINS` / `ENV_CERTBOT_DOMAINS`
+
+### Application config paths (detected when unset)
+
+`PHP_VERSION`, `PHP_INI_DIR`, `PHP_BIN_DIR`, `HTTPD_CONFIG_FILE`,
+`NGINX_CONFIG_FILE`, `CADDY_CONFIG_FILE`, `LIGHTTPD_CONFIG_FILE`,
+`CHEROKEE_CONFIG_FILE`, `MYSQL_CONFIG_FILE`, `MARIADB_CONFIG_FILE`,
+`PGSQL_CONFIG_FILE`, `POSTGRES_CONFIG_FILE`, `MONGODB_CONFIG_FILE`
+
+Set one to `none` to skip detection.
+
+### Databases
+
+Generic:
+
+- `DATABASE_BASE_DIR` / `ENV_DATABASE_BASE_DIR` (`/data/db`)
+- `DATABASE_CREATE` / `ENV_DATABASE_CREATE`
+- `DATABASE_USER_NORMAL` / `ENV_DATABASE_USER`
+- `DATABASE_PASS_NORMAL` / `ENV_DATABASE_PASSWORD`
+- `DATABASE_USER_ROOT` / `ENV_DATABASE_ROOT_USER`
+- `DATABASE_PASS_ROOT` / `ENV_DATABASE_ROOT_PASSWORD`
+- `DATABASE_DIR_{CUSTOM,SQLITE,REDIS,POSTGRES,MARIADB,MYSQL,COUCHDB,`
+  `MONGODB,SUPABASE}` (`/data/db/{type}`)
+- `DATABASE_DIR_PGSQL` (`/data/db/postgres`)
+- `DATABASE_ADMIN_WWW_ROOT_{TYPE}`
+  (`/usr/local/share/httpd/admin/{type}`)
+- `SERVER_ADMIN_URL_{TYPE}` (`/admin/{type}`; custom is
+  `/admin/dbadmin`, Supabase is spelled `SUPBASE`)
+
+MariaDB:
+
+- `MARIADB_ROOT_HOST` (`%`), `MARIADB_AUTO_UPGRADE` (`yes`)
+- `MARIADB_DATABASE`, `MARIADB_USER`, `MARIADB_PASSWORD`,
+  `MARIADB_ROOT_PASSWORD` (generic values above)
+- `MARIADB_ALLOW_EMPTY_ROOT_PASSWORD`,
+  `MARIADB_RANDOM_ROOT_PASSWORD`, `MARIADB_INITDB_SKIP_TZINFO` (–)
+
+PostgreSQL: `PGDATA`, `POSTGRES_USER`, `POSTGRES_PASSWORD`
+
+MongoDB:
+
+- `INITDB_ROOT_USERNAME`, `MONGO_INITDB_ROOT_PASSWORD`
+- `ME_CONFIG_EDITORTHEME` (`dracula`)
+- `ME_CONFIG_MONGODB_URL` (`mongodb://127.0.0.1:27017`)
+- `ME_CONFIG_MONGODB_ENABLE_ADMIN` (`true`)
+- `ME_CONFIG_BASICAUTH_{USERNAME,PASSWORD}[_FILE]`
+- `ME_CONFIG_MONGODB_{ADMINUSERNAME,ADMINPASSWORD}_FILE`
+- `ME_CONFIG_MONGODB_AUTH_{USERNAME,PASSWORD}_FILE`
+- `ME_CONFIG_MONGODB_CA_FILE`
+
+CouchDB: `COUCHDB_NODENAME` (`NODENAME`), `COUCHDB_USER`,
+`COUCHDB_PASSWORD`; each also as `ENV_…`
+
+### Set in an `init.d` service script
+
+These are edited per service, not passed to the container:
+
+- Command: `EXEC_CMD_BIN`, `EXEC_CMD_ARGS`, `EXEC_PRE_SCRIPT`,
+  `CMD_ENV`, `RESET_ENV` (`no`), `PRE_EXEC_MESSAGE`,
+  `POST_EXECUTE_WAIT_TIME` (`1`, minutes)
+- Lifecycle: `SERVICE_USES_PID` (`no` for config-only services),
+  `SERVICE_STOP_SIGNAL` (`TERM`)
+- Type: `IS_WEB_SERVER`, `IS_DATABASE_SERVICE`,
+  `USES_DATABASE_SERVICE` (all `no`), `DATABASE_SERVICE_TYPE`
+  (`sqlite`)
+- Paths: `DATA_DIR`, `CONF_DIR`, `ETC_DIR`, `TMP_DIR`, `RUN_DIR`,
+  `LOG_DIR`, `VAR_DIR`, `ADDITIONAL_CONFIG_DIRS`,
+  `ADD_APPLICATION_FILES`, `ADD_APPLICATION_DIRS`
+
+### Set by the scripts (read only)
+
+`INIT_DATE`, `ENTRYPOINT_FIRST_RUN`, `DATA_DIR_INITIALIZED`,
+`CONFIG_DIR_INITIALIZED`, `SERVICE_NAME`, `SERVICE_PID_FILE`,
+`SERVICE_IS_RUNNING`, `SERVICE_EXIT_CODE`, `START_SCRIPT`
+
+### Dockerfile build arguments
+
+`IMAGE_NAME`, `IMAGE_REPO`, `IMAGE_VERSION`, `CONTAINER_VERSION`,
+`BUILD_DATE`, `BUILD_VERSION`, `PULL_URL`, `DISTRO_VERSION`,
+`LANGUAGE`, `TIMEZONE`, `TZ`, `USER`, `LICENSE`, `WWW_ROOT_DIR`,
+`PATH`, `SHELL_OPTS`, `SERVICE_PORT`, `EXPOSE_PORTS`, `PHP_VERSION`,
+`PHP_SERVER`, `NODE_VERSION`, `NODE_MANAGER`, `PACK_LIST`
+
+Image `ENV`: `ENV`, `SHELL`, `PATH`, `TZ`, `TIMEZONE`, `LANG`, `TERM`,
+`HOSTNAME`.
+
+### `.env.scripts` (read by `gen-dockerfile`)
+
+`ENV_DOCKERFILE`, `ENV_USE_TEMPLATE`, `ENV_REGISTRY_URL`,
+`ENV_REGISTRY_ORG`, `ENV_REGISTRY_REPO`, `ENV_REGISTRY_PUSH`,
+`ENV_IMAGE_TAG`, `ENV_ADD_TAGS`, `ENV_ADD_IMAGE_PUSH`, `ENV_PULL_URL`,
+`ENV_DISTRO_TAG`, `ENV_VENDOR`, `ENV_AUTHOR`, `ENV_MAINTAINER`,
+`ENV_GIT_REPO_URL`, `ENV_ENTRYPOINT`, `ENV_HEALTHCHECK`,
+`ENV_STOPSIGNAL`, `ENV_PACKAGES`
 
 ## App-specific bin scripts
 
@@ -474,6 +716,7 @@ EXEC_CMD_BIN='myapp'
 EXEC_CMD_ARGS=''
 EXEC_PRE_SCRIPT=''
 SERVICE_USES_PID=''
+SERVICE_STOP_SIGNAL="TERM"
 IS_WEB_SERVER="no"
 IS_DATABASE_SERVICE="no"
 USES_DATABASE_SERVICE="no"
@@ -530,6 +773,8 @@ fi
 
 - `/config` — persistent configuration
 - `/data` — persistent application data
+
+The generated `Dockerfile` declares no `VOLUME`; mount these at run time (`-v` or compose `volumes:`).
 
 ---
 
