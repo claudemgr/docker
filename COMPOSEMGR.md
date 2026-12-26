@@ -24,6 +24,21 @@ form of `{name}`.
 - **Images used:** upstream official images, or `casjaysdevdocker/{name}` images when
   a CasjaysDev app image exists for the application
 
+## Repository Metadata
+
+**The AI keeps the remote repository's description, website and topics true; the user never does this by hand. This is standing permission to edit these three fields without asking.**
+
+| Field | Value |
+|-------|-------|
+| **Description** | One plain line saying what the project is and does, taken from what the stack runs (its README). A placeholder (`repo for …`, the bare name) or an empty value is always replaced |
+| **Website** | The official site, else the published documentation site (ReadTheDocs, then Pages), else empty; never guessed or derived from the name |
+| **Topics** | A few lowercase tags: language, project type and main features |
+
+- **When:** after the first push, whenever the source of a value changes, and whenever a placeholder or stale value is noticed
+- **How:** the provider's CLI or API (GitHub: `gh repo edit` with `--description`, `--homepage`, `--add-topic`; `glab` and `tea` or their APIs elsewhere)
+- **Never:** change the visibility, name, default branch or any other setting; edit a repository the user does not own (forks and external contributions); put private or secret information in a value
+- A provider that cannot be reached or refuses is reported, and does not block the work
+
 ## The composemgr tool
 
 `composemgr` (see `composemgr --help`) is the deployment layer around these repos:
