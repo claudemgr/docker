@@ -113,6 +113,27 @@ where they differ (labels, ports), this spec wins.
 11. **Comments above, never inline** — and none inside pure data values
 12. **Commit via `gitcommit --dir {abs_path} all` only** — never `git commit`/`git push`
 
+## Path Checks
+
+**Check the type, not just the name. This is the one place for the rules about what a path must be before it is used; other rules point here.**
+
+| Expected | Test |
+|----------|------|
+| Directory, or a link to one | `test -d` |
+| Regular file, or a link to one | `test -f` |
+| Program to run | `test -f` and `test -x` |
+| Socket, named pipe | `test -S`, `test -p` |
+| Anything | `test -e` |
+| Nothing | `! -e` and `! -L`: a broken link fails `-e` but still occupies the name |
+
+- **Missing:** a directory or file that may be created is created, with its parent directories; anything required that cannot be created is an error naming the path
+- **Wrong type:** an error that names the path, what was expected and what was found. It is never deleted, renamed or replaced to make it fit
+- **Not expected:** where nothing should be there, something there is an error or is left alone, never overwritten
+- **A check that fails for another reason** (permission denied, I/O error) is an error, not "missing"
+- **Links** count as what they point to, except where another rule of this document says a link is not followed or not accepted; a link is never replaced by a real file or directory
+- **Where another user or process could swap the path,** check what was actually opened (the handle), not only the name
+- **Bind mounts:** the host path exists with the right type before the stack starts. Docker creates a missing source as a directory, so a file that is meant to be mounted must be created first
+
 # PART 2 — Standard Repository Tree
 
 ```
