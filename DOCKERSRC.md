@@ -35,6 +35,21 @@ template changes, creating new repos) is NOT in this file — it lives in the
 
 # PART 0: CRITICAL RULES
 
+## Project scope and path base
+
+This specification governs only the repository that contains this `AI.md`.
+For a Git checkout, `{project_dir}` is the Git top-level from
+`git rev-parse --show-toplevel`; without Git metadata, it is the directory
+containing `AI.md`. Repository source files, generator inputs, and maintenance
+checks stay inside that boundary unless the user names an external destination.
+
+A path such as `../../myotherproject/repo` or `/usr/bin/myscript` outside
+`{project_dir}` is not subject to this repository's layout, naming, contents, or
+validation rules; a mismatch there is not a defect in this repo. Do not inspect,
+edit, or reconcile an outside path solely to make it agree. Host and container
+paths in Dockerfile or runtime contracts remain image behavior and do not extend
+the repository's source scope.
+
 ## Repository Rename
 
 **When the user says to rename the project or repository, or to move it to another organization, the AI changes everything in the files and on the remote, and never moves or renames the local directory.** Moving a directory out from under a running session or process breaks it, so only the user does that.
@@ -128,13 +143,17 @@ In doubt, do not delete: report the wrong type. The reverse never applies: a dir
 8. **Only `root/`, `tmp/`, and `usr/` may exist at `rootfs/` top level** (PART 1).
 9. **Maintenance runs through the `dockersrc-bootstrap` agent** — do not improvise the
    update procedure from memory.
-10. **Output streams and exit codes** — every script under `rootfs/` (setup, entrypoint,
+10. **Research uncertain external facts** — internet access is available and must be
+    used to check current authoritative documentation, project sites, standards/RFCs,
+    release notes, security advisories/CVEs, and other sources needed to verify a
+    technical fact; ask only if a project-specific behavior choice remains undefined.
+11. **Output streams and exit codes** — every script under `rootfs/` (setup, entrypoint,
    init.d, bin) writes errors, warnings and usage to stderr (`>&2`) and requested output to
    stdout, and every non-zero exit has a one-line reason on stderr. Exit codes: `0` success,
    `1` general error, `2` usage, `69` unavailable (unsupported arch or OS, missing tool,
    download failed), `75` temporary failure, `77` permission denied, `78` invalid
    configuration (sysexits.h for `65`-`78`); `__script_exit N` takes the same codes.
-11. **Truthy/falsey:** Booleans are never hardcoded: every value or reply is read with `__is_true` / `__is_false`, never compared with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`. Empty or unset takes the default. `ask` is neither: it means prompt the user and read the reply with the same helpers (an empty reply takes the default, anything else unrecognized asks again; with no TTY the default applies).
+12. **Truthy/falsey:** Booleans are never hardcoded: every value or reply is read with `__is_true` / `__is_false`, never compared with a literal `yes`, `no`, `1`, `0`, `true`, `false` or `on`. Empty or unset takes the default. `ask` is neither: it means prompt the user and read the reply with the same helpers (an empty reply takes the default, anything else unrecognized asks again; with no TTY the default applies).
 
 ```bash
 # The one list of boolean words
@@ -502,6 +521,16 @@ Image `ENV`: `ENV`, `SHELL`, `PATH`, `TZ`, `TIMEZONE`, `LANG`, `TERM`,
 | `WWW_ROOT_DIR` | Web root (`/usr/local/share/httpd/default`) |
 | `DOCKER_ENTYPOINT_PORTS_WEB` / `DOCKER_ENTYPOINT_PORTS_SRV` | Ports passed to the entrypoint |
 | `DOCKER_ENTYPOINT_HEALTH_APPS` / `DOCKER_ENTYPOINT_HEALTH_ENDPOINTS` | Healthcheck targets |
+
+### Go and Rust toolchain image packages
+
+The `dockersrc/go` and `dockersrc/rust` images include Alpine packages
+`yq-go` and `actionlint` in `.env.scripts` `ENV_PACKAGES` and the Dockerfile
+`PACK_LIST`; they provide the `yq` and `actionlint` commands. These are package
+list entries, not new runtime Docker `ENV` keys. Keep the package names aligned
+with both images' README `Included tools` tables. This inventory is specific to
+those two toolchain images; other base images use their own `ENV_PACKAGES` and
+package sources.
 
 ## Legacy variable auto-migration
 

@@ -96,11 +96,11 @@ where they differ (labels, ports), this spec wins.
 4. **Ports bind to `172.17.0.1`** — never `0.0.0.0`; the stack is fronted by a reverse
    proxy on the docker host (the nginx proxy address comment on line 1 records it)
 5. **Published ports are random from `63000`–`64999`** — when creating a stack (or
-   assigning a new port), pick a random port in that range that no other composemgr
-   repo already uses; verify with
-   `grep -rh -- '172.17.0.1:' ../*/docker-compose.yaml | grep -o ':[0-9]*:' | sort -u`
-   before assigning. The line-1 proxy comment and README Access section must match.
-   Existing repos keep their current ports — never renumber a deployed stack
+   assigning a new port), pick a random port in that range and check this repo's
+   `docker-compose.yaml` for duplicate published host ports. Do not scan sibling
+   repositories or treat their port assignments as part of this project's spec.
+   The line-1 proxy comment and README Access section must match. Existing repos
+   keep their current ports — never renumber a deployed stack
 6. **Hardcoded fallbacks are mandatory** — every env reference is `${VAR:-fallback}`
    so the stack runs without composemgr (PART 0); never remove a fallback
 7. **No secrets in the repo** — every credential is `${VAR:-changeme_*}`; real values
@@ -112,6 +112,22 @@ where they differ (labels, ports), this spec wins.
     invent new names for concepts that already have one
 11. **Comments above, never inline** — and none inside pure data values
 12. **Commit via `gitcommit --dir {abs_path} all` only** — never `git commit`/`git push`
+13. **Research uncertain external facts** — internet access is available and must be
+    used to check current authoritative documentation, project sites, standards/RFCs,
+    release notes, security advisories/CVEs, and other sources needed to verify a
+    technical fact; ask only if a project-specific behavior choice remains undefined.
+
+## Project scope and path base
+
+This specification governs only the repository that contains this `AI.md`.
+For a Git checkout, `{project_dir}` is the Git top-level from
+`git rev-parse --show-toplevel`; without Git metadata, it is the directory
+containing `AI.md`. The compose file and project-owned source/configuration are
+scoped to that repository. A path outside it, including a sibling repository or
+a host bind-mount source such as `/etc/localtime`, is not subject to this
+repository's layout or validation rules; its mismatch is not a defect here.
+Do not inspect or change an outside path solely to make it agree. Declared
+runtime bind mounts remain product configuration, not project source files.
 
 ## Path Checks
 
