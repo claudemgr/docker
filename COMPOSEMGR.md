@@ -21,6 +21,7 @@ form of `{name}`.
   `gen-dockerfile`/`gen-script` involvement; every file is hand-maintained
 - **No CI/CD** — no `.github/workflows/`, no `.gitea/workflows/`, no build pipelines;
   never create any workflow file in these repos
+- **Historical CI/CD run cleanup:** if a repository still has provider run history from an earlier setup, after a successful run the AI may delete older completed failed runs and their logs for that same workflow and ref without asking. Retain failures until such a success; preserve running and successful runs, tags, releases and published artifacts. Use existing authenticated provider access only; never add credentials, secrets or permissions. This does not create CI/CD files or change artifact retention.
 - **Images used:** upstream official images, or `casjaysdevdocker/{name}` images when
   a CasjaysDev app image exists for the application
 
